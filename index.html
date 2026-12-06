@@ -54,7 +54,7 @@ main.solo #home{width:720px;max-width:100%}
 .room b{display:block}
 .room span{font-size:12px;opacity:.8}
 .room.wall{border-color:#222}
-.room.img{border:0}
+.room.img,.room.door{border:0}
 #plan.bw .room img,#plan.bw>img{filter:grayscale(1)}
 .ov{position:absolute;inset:0;pointer-events:none}
 .ov.stair{background:repeating-linear-gradient(to bottom,transparent 0,transparent 9px,#222 9px,#222 10px)}
@@ -94,6 +94,7 @@ main.solo #home{width:720px;max-width:100%}
         <input id="fname" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);width:90px">
         <button data-add="room">＋ 방</button>
         <button data-add="wall">＋ 벽</button>
+        <button data-add="door">＋ 문</button>
         <button id="addImg">＋ 이미지</button>
         <button id="bgImg">🖼 배경 이미지</button><button id="bgDel">배경 제거</button>
         <input type="file" id="file" accept="image/*" class="hidden">
@@ -115,6 +116,9 @@ main.solo #home{width:720px;max-width:100%}
         <label>색상</label><input id="fColor" type="color" style="height:36px;padding:2px">
         <div id="floorBox" style="display:flex;flex-direction:column;gap:6px"><label id="fbLabel">이 엘리베이터가 서는 층</label><div id="floorChecks"></div>
         <button id="allFloors" type="button">모든 층 선택/해제</button><div id="homeNote" style="font-size:12px;color:var(--sub)"></div></div>
+        <div id="doorBox" style="display:flex;flex-direction:column;gap:8px"><label>문 종류</label>
+        <select id="fDoor"><option value="normal">보통문</option><option value="double">양문</option><option value="slide">미닫이문</option><option value="revolve">회전문</option></select>
+        <div style="display:flex;gap:6px"><button id="doorRot" type="button">↻ 회전</button><button id="doorFlip" type="button">↔ 반전</button></div></div>
         <div id="layerBox" style="display:flex;flex-direction:column;gap:8px"><label>겹침 순서</label>
         <select id="fLayer"><option value="">방보다 앞</option><option value="1">방보다 뒤</option></select></div>
         <button id="delRoom" class="danger">이 방 삭제</button>
@@ -127,6 +131,7 @@ main.solo #home{width:720px;max-width:100%}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
+
 const FIREBASE_DB_URL = "https://gate-gg-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
 const SNAP = 10, PW = 800, PH = 520;
@@ -137,8 +142,11 @@ const TYPES = {
   meeting:{label:"회의실",w:180,h:120},
   stair:{label:"계단",w:80,h:120},
   elevator:{label:"엘리베이터",w:70,h:70},
-  wall:{label:"",w:160,h:12}
+  wall:{label:"",w:160,h:12},
+  door:{label:"",w:60,h:60}
 };
+const DOORS = {normal:{w:60,h:60},double:{w:100,h:50},slide:{w:100,h:30},revolve:{w:70,h:70}};
+const NONSPACE = ["wall","elevator","stair","image","door"];
 const ICONS = {f:"🚺",m:"🚹",d:"♿"};
 let bw = localStorage.getItem("bwView")==="1";   // 흑백 보기
 const $ = s => document.querySelector(s);
@@ -204,6 +212,29 @@ function remoteRender(){
 /* ---------- 화면 ---------- */
 function getR(id){ for(const f of Object.values(S)){ if(f.rooms[id]) return f.rooms[id]; } }
 function homeOf(id){ for(const f of Object.values(S)){ if(f.rooms[id]) return f.id; } }
+function doorSvg(r){   // 평면도용 문 기호 (회전·반전 반영)
+  const rot=(r.rot||0)%4, w=r.w, h=r.h, odd=rot%2, a=odd?h:w, b=odd?w:h, k="#222", st=r.door||"normal";
+  const L=(x1,y1,x2,y2,sw)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${k}" stroke-width="${sw}"/>`;
+  let g="";
+  if(st==="normal"){
+    g=L(0,b,a,b,1)+L(1.5,b,1.5,0,3)+`<path d="M1.5 0A${a-1.5} ${b} 0 0 1 ${a} ${b}" fill="none" stroke="${k}" stroke-width="1" stroke-dasharray="3 2"/>`;
+  } else if(st==="double"){
+    const hw=a/2;
+    g=L(0,b,a,b,1)+L(1.5,b,1.5,0,3)+L(a-1.5,b,a-1.5,0,3)
+     +`<path d="M1.5 0A${hw-1.5} ${b} 0 0 1 ${hw} ${b}" fill="none" stroke="${k}" stroke-width="1" stroke-dasharray="3 2"/>`
+     +`<path d="M${a-1.5} 0A${hw-1.5} ${b} 0 0 0 ${hw} ${b}" fill="none" stroke="${k}" stroke-width="1" stroke-dasharray="3 2"/>`;
+  } else if(st==="slide"){
+    g=`<rect x="1" y="${b*.1}" width="${a*.6}" height="${b*.35}" fill="#fff" stroke="${k}" stroke-width="2"/>`
+     +`<rect x="${a*.4-1}" y="${b*.55}" width="${a*.6}" height="${b*.35}" fill="#fff" stroke="${k}" stroke-width="2"/>`;
+  } else {
+    const cx=a/2, cy=b/2, rr=Math.max(4,Math.min(a,b)/2-2);
+    g=`<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="${k}" stroke-width="2"/>`
+     +`<g transform="rotate(30 ${cx} ${cy})">${L(cx-rr,cy,cx+rr,cy,3)+L(cx,cy-rr,cx,cy+rr,3)}</g><circle cx="${cx}" cy="${cy}" r="3" fill="${k}"/>`;
+  }
+  const tr=["",`translate(${w},0) rotate(90)`,`translate(${w},${h}) rotate(180)`,`translate(0,${h}) rotate(270)`][rot];
+  const fl=r.flip?`translate(${a},0) scale(-1,1)`:"";
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0;pointer-events:none;overflow:visible"><rect width="${w}" height="${h}" fill="#fff"/><g transform="${tr}"><g transform="${fl}">${g}</g></g></svg>`;
+}
 function visibleRooms(fid){      // 이 층의 방 + 다른 층에서 이 층에도 서도록 지정된 엘리베이터
   const out=Object.values(S[fid].rooms);
   for(const g of Object.values(S)){ if(g.id===fid||g.bid!==S[fid].bid) continue;
@@ -249,7 +280,7 @@ function renderBuilding(){
         d.className="floor empty"; d.innerHTML=`<span>${nm}</span><small>＋ 추가</small>`;
         d.onclick=()=>{ const id=uid(); S[id]={id,name:nm,order:o,bid,rooms:{}}; save(id); render(); };
       } else {
-        const n=Object.values(f.rooms).filter(r=>!["wall","elevator","stair","image"].includes(r.type)).length;
+        const n=Object.values(f.rooms).filter(r=>!NONSPACE.includes(r.type)).length;
         d.className="floor"+(f.order<0?" under":"")+(f.id===curFloor?" active":"");
         d.innerHTML=`<span>${esc(f.name)}</span><span><small>${n}개 공간</small> <button class="fx" title="이 층 삭제">✕</button></span>`;
         d.querySelector(".fx").onclick=ev=>{ ev.stopPropagation(); removeFloor(f.id,ev.currentTarget,"삭제?"); };
@@ -271,9 +302,10 @@ function renderPlan(){
   if(f.bg){ const bi=document.createElement("img"); bi.src=f.bg; bi.draggable=false; bi.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.6;pointer-events:none"; p.appendChild(bi); }
   for(const r of visibleRooms(curFloor)){
     const e = document.createElement("div");
-    e.className = "room"+(r.type==="wall"?" wall":"")+(r.type==="image"?" img":"")+(r.id===curRoom?" sel":"")+(r.type==="stair"||r.type==="elevator"?" lines":"");
-    Object.assign(e.style,{left:r.x+"px",top:r.y+"px",zIndex:r.id===curRoom?5:(r.type==="image"?(r.back?0:2):1),width:r.w+"px",height:r.h+"px",background:(r.type==="image"?"transparent":r.type==="wall"?(bw?"#000":r.color):(bw?"#fff":r.color))});
-    if(r.type==="image") e.innerHTML = `<img src="${r.src}" draggable="false" style="width:100%;height:100%;object-fit:fill;pointer-events:none;display:block">`;
+    e.className = "room"+(r.type==="wall"?" wall":"")+(r.type==="image"?" img":"")+(r.type==="door"?" door":"")+(r.id===curRoom?" sel":"")+(r.type==="stair"||r.type==="elevator"?" lines":"");
+    Object.assign(e.style,{left:r.x+"px",top:r.y+"px",zIndex:r.id===curRoom?5:(r.type==="image"?(r.back?0:2):r.type==="door"?3:1),width:r.w+"px",height:r.h+"px",background:((r.type==="image"||r.type==="door")?"transparent":r.type==="wall"?(bw?"#000":r.color):(bw?"#fff":r.color))});
+    if(r.type==="door") e.innerHTML = doorSvg(r);
+    else if(r.type==="image") e.innerHTML = `<img src="${r.src}" draggable="false" style="width:100%;height:100%;object-fit:fill;pointer-events:none;display:block">`;
     else if(r.type!=="wall") e.innerHTML = `${ICONS[r.gender]&&(r.type==="restroom"||r.type==="shower")?`<i style="font-style:normal;font-size:22px">${ICONS[r.gender]}</i>`:""}<b>${esc(r.role||"")}</b><span>${esc(r.user||"")}</span>`;
     if(r.type==="stair") e.insertAdjacentHTML("afterbegin",'<div class="ov stair"></div>');
     if(r.type==="elevator") e.insertAdjacentHTML("afterbegin",'<div class="ov elev"></div>');
@@ -291,9 +323,9 @@ function renderPanel(keep){
   $("#edit").classList.toggle("hidden",!r);
   if(!r) return;
   if(keep && $("#edit").contains(document.activeElement)) return;
-  const wall=r.type==="wall", img=r.type==="image", rs=r.type==="restroom"||r.type==="shower";
-  $("#typeBox").classList.toggle("hidden",wall||img); $("#layerBox").classList.toggle("hidden",!img);
-  ["fRole","fUser","fColor"].forEach(id=>{ const e=$("#"+id); e.classList.toggle("hidden",img); e.previousElementSibling.classList.toggle("hidden",img); });
+  const wall=r.type==="wall", img=r.type==="image", dr=r.type==="door", rs=r.type==="restroom"||r.type==="shower";
+  $("#typeBox").classList.toggle("hidden",wall||img||dr); $("#doorBox").classList.toggle("hidden",!dr); if(dr) $("#fDoor").value=r.door||"normal"; $("#layerBox").classList.toggle("hidden",!img);
+  ["fRole","fUser","fColor"].forEach(id=>{ const e=$("#"+id); e.classList.toggle("hidden",img||dr); e.previousElementSibling.classList.toggle("hidden",img||dr); });
   $("#fLayer").value=r.back?"1":"";
   const el=r.type==="elevator"||r.type==="stair"; $("#floorBox").classList.toggle("hidden",!el);
   if(el) $("#fbLabel").textContent=r.type==="stair"?"이 계단이 이어지는 층":"이 엘리베이터가 서는 층";
@@ -327,6 +359,7 @@ function startDrag(ev,r,resize){
 document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{
   const t=b.dataset.add, T=TYPES[t], id=uid();
   S[curFloor].rooms[id]={id,type:t,x:20,y:20,w:T.w,h:T.h,role:T.label,user:"",memo:"",color:t==="wall"?"#444444":"#ffffff"};
+  if(t==="door"){ const d=S[curFloor].rooms[id]; d.door="normal"; d.rot=0; d.flip=false; }
   curRoom=id; save(curFloor); renderPlan(); renderPanel();
 });
 [["fRole","role"],["fUser","user"],["fMemo","memo"],["fColor","color"]].forEach(([el,k])=>{
@@ -354,6 +387,19 @@ $("#allFloors").onclick = ()=>{
   others.forEach(f=>{ if(allOn) delete r.shared[f.id]; else r.shared[f.id]=true; });
   save(home); renderPlan(); renderPanel();
 };
+$("#fDoor").onchange = e=>{
+  const r=getR(curRoom); if(!r) return; const D=DOORS[e.target.value], odd=(r.rot||0)%2;
+  r.door=e.target.value; r.w=odd?D.h:D.w; r.h=odd?D.w:D.h;
+  r.x=Math.max(0,Math.min(PW-r.w,r.x)); r.y=Math.max(0,Math.min(PH-r.h,r.y));
+  save(homeOf(curRoom)); renderPlan();
+};
+$("#doorRot").onclick = ()=>{
+  const r=getR(curRoom); if(!r) return;
+  r.rot=((r.rot||0)+1)%4; const t=r.w; r.w=r.h; r.h=t;
+  r.x=Math.max(0,Math.min(PW-r.w,r.x)); r.y=Math.max(0,Math.min(PH-r.h,r.y));
+  save(homeOf(curRoom)); renderPlan();
+};
+$("#doorFlip").onclick = ()=>{ const r=getR(curRoom); if(!r) return; r.flip=!r.flip; save(homeOf(curRoom)); renderPlan(); };
 $("#fLayer").onchange = e=>{ const r=getR(curRoom); if(!r) return; r.back=e.target.value==="1"; save(homeOf(curRoom)); renderPlan(); };
 let fileMode="";
 function shrink(file,maxD,cb){
