@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GG</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#2b2a28;--sub:#8a867f;--line:#dcd9d2;--acc:#3b6ea5}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1d1f;--card:#2a2a2d;--ink:#eee;--sub:#999;--line:#444;--acc:#6aa4dc}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;margin-right:auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.danger{color:#d9534f}
+#status{font-size:12px;color:var(--sub)}
+main{padding:20px;max-width:1600px;margin:auto;display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+#home{width:260px;flex:none}
+main.solo{justify-content:center}
+main.solo #home{width:380px}
+.floor.active{background:var(--acc);color:#fff}
+.hidden{display:none!important}
+/* 건물 */
+#building{width:100%;margin:10px 0}
+.floor:first-child{border-top-width:2px}
+.floor{display:flex;justify-content:space-between;align-items:center;padding:0 18px;height:54px;background:var(--card);border:2px solid var(--ink);border-top-width:0;cursor:pointer;font-weight:600}
+.floor:hover{background:var(--acc);color:#fff}
+.floor small{font-weight:400;opacity:.7}
+.ground{height:6px;background:#7a6a4f;margin:0 -10px}
+.floor.under{background:rgba(120,120,120,.15)}
+.bar{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+/* 평면도 */
+#fview{flex:1;min-width:0;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+#planWrap{overflow:auto;max-width:100%;border:2px solid var(--ink);background:var(--card)}
+#plan{position:relative;width:800px;height:520px;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:20px 20px}
+.room{position:absolute;border:2px solid var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;cursor:move;user-select:none;touch-action:none;font-size:13px;line-height:1.3;color:#222}
+.room.sel{outline:3px solid var(--acc);z-index:5}
+.room b{display:block}
+.room span{font-size:12px;opacity:.8}
+.room.wall{border-color:#222}
+.room.img{border:0}
+#plan.bw .room img,#plan.bw>img{filter:grayscale(1)}
+.ov{position:absolute;inset:0;pointer-events:none}
+.ov.stair{background:repeating-linear-gradient(to bottom,transparent 0,transparent 9px,#222 9px,#222 10px)}
+.ov.elev{inset:6px;border:1px solid #222;background:linear-gradient(to top right,transparent calc(50% - 1px),#222 calc(50% - 1px),#222 calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(to bottom right,transparent calc(50% - 1px),#222 calc(50% - 1px),#222 calc(50% + 1px),transparent calc(50% + 1px))}
+.room.lines b,.room.lines span{position:relative;background:rgba(255,255,255,.92);padding:0 4px;border-radius:3px}
+#plan.bw .room{color:#000}
+#plan.bw .room i{filter:grayscale(1)}
+.rh{position:absolute;right:0;bottom:0;width:12px;height:12px;background:var(--acc);cursor:nwse-resize}
+#panel{width:260px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
+#panel label{font-size:12px;color:var(--sub)}
+#panel input[type=checkbox]{width:auto}
+#floorChecks{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto}
+#floorChecks label{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px}
+#panel input,#panel textarea,#panel select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#tip{position:fixed;pointer-events:none;background:#222;color:#fff;padding:8px 10px;border-radius:8px;font-size:13px;max-width:260px;white-space:pre-wrap;z-index:99}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">🏢  GG 건물</h1>
+  <span id="status"></span>
+    <button id="back" class="hidden">🏢 건물만 보기</button>
+  <button id="exportBtn">JSON 내보내기</button>
+</header>
+
+<main>
+  <!-- 첫 화면: 건물 -->
+  <section id="home">
+    <div class="bar"><button id="addUp" class="primary">＋ 위에 층 추가</button><button id="addDown">＋ 지하 층 추가</button></div>
+    <div id="building"></div>
+  </section>
+
+  <!-- 층 평면도 -->
+  <section id="fview" class="hidden">
+    <div>
+      <div class="tools">
+        <input id="fname" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);width:90px">
+        <button data-add="room">＋ 방</button>
+        <button data-add="wall">＋ 벽</button>
+        <button id="addImg">＋ 이미지</button>
+        <button id="bgImg">🖼 배경 이미지</button><button id="bgDel">배경 제거</button>
+        <input type="file" id="file" accept="image/*" class="hidden">
+        <button id="viewMode"></button>
+        <button id="delFloor" class="danger">이 층 삭제</button>
+      </div>
+      <div id="planWrap"><div id="plan"></div></div>
+    </div>
+    <div id="panel">
+      <div id="noSel" style="color:var(--sub);font-size:13px">방을 클릭하면 여기서 수정할 수 있어요.<br>드래그로 이동, 오른쪽 아래 파란 칸으로 크기 조절.</div>
+      <div id="edit" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+        <div id="typeBox" style="display:flex;flex-direction:column;gap:8px"><label>종류</label>
+        <select id="fType"><option value="room">방</option><option value="restroom">화장실</option><option value="shower">샤워실</option><option value="meeting">회의실</option><option value="stair">계단</option><option value="elevator">엘리베이터</option></select></div>
+        <div id="genderBox" style="display:flex;flex-direction:column;gap:8px"><label>표시 아이콘</label>
+        <select id="fGender"><option value="">없음</option><option value="f">🚺 여자</option><option value="m">🚹 남자</option><option value="d">♿ 장애인</option></select></div>
+        <label>역할</label><input id="fRole">
+        <label>사용자 이름</label><input id="fUser">
+        <label>메모 (마우스 오버 시 표시)</label><textarea id="fMemo" rows="4"></textarea>
+        <label>색상</label><input id="fColor" type="color" style="height:36px;padding:2px">
+        <div id="floorBox" style="display:flex;flex-direction:column;gap:6px"><label>이 엘리베이터가 서는 층</label><div id="floorChecks"></div>
+        <button id="allFloors" type="button">모든 층 선택/해제</button><div id="homeNote" style="font-size:12px;color:var(--sub)"></div></div>
+        <div id="layerBox" style="display:flex;flex-direction:column;gap:8px"><label>겹침 순서</label>
+        <select id="fLayer"><option value="">방보다 앞</option><option value="1">방보다 뒤</option></select></div>
+        <button id="delRoom" class="danger">이 방 삭제</button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="tip" class="hidden"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const FIREBASE_DB_URL = "https://gate-gg-default-rtdb.asia-southeast1.firebasedatabase.app/";
+
+const SNAP = 10, PW = 800, PH = 520;
+const TYPES = {
+  room:{label:"방",w:140,h:100},
+  restroom:{label:"화장실",w:80,h:80},
+  shower:{label:"샤워실",w:80,h:80},
+  meeting:{label:"회의실",w:180,h:120},
+  stair:{label:"계단",w:80,h:120},
+  elevator:{label:"엘리베이터",w:70,h:70},
+  wall:{label:"",w:160,h:12}
+};
+const ICONS = {f:"🚺",m:"🚹",d:"♿"};
+let bw = localStorage.getItem("bwView")==="1";   // 흑백 보기
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2,10);
+let S = {};            // floors: {id:{id,name,order,rooms:{}}}
+let curFloor = null, curRoom = null, busy = false, timers = {};
+let db = null, ref = null;
+
+/* ---------- 저장 / 불러오기 ---------- */
+function status(t){ $("#status").textContent = t; }
+function normalize(){ for(const f of Object.values(S)){ f.rooms = f.rooms || {}; } }
+function seed(){
+  const f = {};
+  const names = ["B1","1F","2F","3F","4F","5F","6F","7F"];
+  names.forEach((n,i)=>{ const id=uid(); f[id]={id,name:n,order:i===0?-1:i,rooms:{}}; });
+  return f;
+}
+function save(id){            // 해당 층만 저장 (수정할 때마다 자동)
+  clearTimeout(timers[id]);
+  status("저장 중…");
+  timers[id] = setTimeout(()=>{
+    if(ref){ ref.child(id).set(S[id]||null).then(()=>status("☁ 저장됨")).catch(e=>status("저장 실패: "+e.message)); }
+    else { localStorage.setItem("building",JSON.stringify(S)); status("💾 로컬에 저장됨"); }
+  },250);
+}
+function init(){
+  if(FIREBASE_DB_URL){
+    firebase.initializeApp({databaseURL:FIREBASE_DB_URL});
+    db = firebase.database(); ref = db.ref("building/floors");
+    ref.on("value",snap=>{
+      if(busy) return;
+      if(snap.val()===null && !Object.keys(S).length){ S=seed(); Object.keys(S).forEach(save); }
+      else { S = snap.val()||{}; }
+      normalize(); status("☁ 실시간 연결됨"); remoteRender();
+    },e=>status("연결 실패: "+e.message));
+  } else {
+    S = JSON.parse(localStorage.getItem("building")||"null") || seed();
+    normalize(); status("💾 로컬 모드 (FIREBASE_DB_URL 비어 있음)"); remoteRender();
+  }
+}
+function remoteRender(){
+  if(curFloor && !S[curFloor]){ go(null); return; }
+  render(true);
+}
+
+/* ---------- 화면 ---------- */
+function getR(id){ for(const f of Object.values(S)){ if(f.rooms[id]) return f.rooms[id]; } }
+function homeOf(id){ for(const f of Object.values(S)){ if(f.rooms[id]) return f.id; } }
+function visibleRooms(fid){      // 이 층의 방 + 다른 층에서 이 층에도 서도록 지정된 엘리베이터
+  const out=Object.values(S[fid].rooms);
+  for(const g of Object.values(S)){ if(g.id===fid) continue;
+    for(const r of Object.values(g.rooms)){ if(r.type==="elevator" && r.shared && r.shared[fid]) out.push(r); } }
+  return out;
+}
+const sorted = () => Object.values(S).sort((a,b)=>b.order-a.order);
+function go(id){ curFloor=id; curRoom=null; render(); }
+function render(keepPanel){
+  const home = !curFloor;
+  $("#back").classList.toggle("hidden",home);
+  document.querySelector("main").classList.toggle("solo",home);
+  $("#fview").classList.toggle("hidden",home);
+  if(home){ $("#title").textContent="🏢 우리 건물"; renderBuilding(); }
+  else { $("#title").textContent="🏢 "+S[curFloor].name+" 평면도"; renderPlan(); renderPanel(keepPanel); }
+}
+function renderBuilding(){
+  const b = $("#building"); b.innerHTML = '';
+  let groundDone = false;
+  sorted().forEach((f,i,arr)=>{
+    if(f.order<0 && !groundDone){ b.insertAdjacentHTML("beforeend",'<div class="ground"></div>'); groundDone=true; }
+    const n = Object.keys(f.rooms).length;
+    const d = document.createElement("div");
+    d.className = "floor"+(f.order<0?" under":"")+(f.id===curFloor?" active":"");
+    d.innerHTML = `<span>${esc(f.name)}</span><small>${n}개 공간</small>`;
+    d.onclick = ()=>go(f.id);
+    b.appendChild(d);
+  });
+}
+function renderPlan(){
+  renderBuilding();
+  const p = $("#plan"); p.innerHTML = ""; p.classList.toggle("bw",bw); $("#viewMode").textContent = bw ? "⚫ 흑백 보기" : "🎨 컬러 보기";
+  const f = S[curFloor];
+  if(document.activeElement!==$("#fname")) $("#fname").value = f.name;
+  if(f.bg){ const bi=document.createElement("img"); bi.src=f.bg; bi.draggable=false; bi.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.6;pointer-events:none"; p.appendChild(bi); }
+  for(const r of visibleRooms(curFloor)){
+    const e = document.createElement("div");
+    e.className = "room"+(r.type==="wall"?" wall":"")+(r.type==="image"?" img":"")+(r.id===curRoom?" sel":"")+(r.type==="stair"||r.type==="elevator"?" lines":"");
+    Object.assign(e.style,{left:r.x+"px",top:r.y+"px",zIndex:r.id===curRoom?5:(r.type==="image"?(r.back?0:2):1),width:r.w+"px",height:r.h+"px",background:(r.type==="image"?"transparent":r.type==="wall"?(bw?"#000":r.color):(bw?"#fff":r.color))});
+    if(r.type==="image") e.innerHTML = `<img src="${r.src}" draggable="false" style="width:100%;height:100%;object-fit:fill;pointer-events:none;display:block">`;
+    else if(r.type!=="wall") e.innerHTML = `${ICONS[r.gender]&&(r.type==="restroom"||r.type==="shower")?`<i style="font-style:normal;font-size:22px">${ICONS[r.gender]}</i>`:""}<b>${esc(r.role||"")}</b><span>${esc(r.user||"")}</span>`;
+    if(r.type==="stair") e.insertAdjacentHTML("afterbegin",'<div class="ov stair"></div>');
+    if(r.type==="elevator") e.insertAdjacentHTML("afterbegin",'<div class="ov elev"></div>');
+    const h = document.createElement("div"); h.className="rh"; e.appendChild(h);
+    e.onpointerdown = ev => startDrag(ev,r,ev.target===h);
+    e.onmouseenter = ev => { if(r.memo){ const t=$("#tip"); t.textContent=r.memo; t.classList.remove("hidden"); } };
+    e.onmousemove = ev => { const t=$("#tip"); t.style.left=(ev.clientX+14)+"px"; t.style.top=(ev.clientY+14)+"px"; };
+    e.onmouseleave = () => $("#tip").classList.add("hidden");
+    p.appendChild(e);
+  }
+}
+function renderPanel(keep){
+  const r = curRoom && getR(curRoom);
+  $("#noSel").classList.toggle("hidden",!!r);
+  $("#edit").classList.toggle("hidden",!r);
+  if(!r) return;
+  if(keep && $("#edit").contains(document.activeElement)) return;
+  const wall=r.type==="wall", img=r.type==="image", rs=r.type==="restroom"||r.type==="shower";
+  $("#typeBox").classList.toggle("hidden",wall||img); $("#layerBox").classList.toggle("hidden",!img);
+  ["fRole","fUser","fColor"].forEach(id=>{ const e=$("#"+id); e.classList.toggle("hidden",img); e.previousElementSibling.classList.toggle("hidden",img); });
+  $("#fLayer").value=r.back?"1":"";
+  const el=r.type==="elevator"; $("#floorBox").classList.toggle("hidden",!el);
+  if(el){ const home=homeOf(r.id); r.shared=r.shared||{};
+    $("#floorChecks").innerHTML=sorted().filter(f=>f.id!==home).map(f=>`<label><input type="checkbox" data-f="${f.id}" ${r.shared[f.id]?"checked":""}> ${esc(f.name)}</label>`).join("");
+    $("#homeNote").textContent="원본 층: "+S[home].name+" (어느 층에서 고쳐도 모든 층에 반영돼요)"; } $("#genderBox").classList.toggle("hidden",!rs);
+  $("#fType").value=r.type; $("#fGender").value=r.gender||"";
+  $("#fRole").value=r.role||""; $("#fUser").value=r.user||"";
+  $("#fMemo").value=r.memo||""; $("#fColor").value=r.color;
+}
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- 드래그 / 크기 조절 ---------- */
+function startDrag(ev,r,resize){
+  ev.preventDefault(); curRoom=r.id; busy=true;
+  const sx=ev.clientX, sy=ev.clientY, ox=r.x, oy=r.y, ow=r.w, oh=r.h;
+  const snap = v => Math.round(v/SNAP)*SNAP;
+  const mv = e=>{
+    const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(resize && r.type==="image"){ let w=Math.max(20,Math.min(PW-r.x,snap(ow+dx))), h=Math.round(w/r.ar); if(r.y+h>PH){ h=PH-r.y; w=Math.round(h*r.ar); } r.w=w; r.h=h; }
+    else if(resize){ r.w=Math.max(10,Math.min(PW-r.x,snap(ow+dx))); r.h=Math.max(10,Math.min(PH-r.y,snap(oh+dy))); }
+    else { r.x=Math.max(0,Math.min(PW-r.w,snap(ox+dx))); r.y=Math.max(0,Math.min(PH-r.h,snap(oy+dy))); }
+    renderPlan();
+  };
+  const up = ()=>{ removeEventListener("pointermove",mv); removeEventListener("pointerup",up); busy=false; save(homeOf(r.id)); renderPanel(); };
+  addEventListener("pointermove",mv); addEventListener("pointerup",up);
+  renderPlan(); renderPanel();
+}
+
+/* ---------- 이벤트 ---------- */
+document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{
+  const t=b.dataset.add, T=TYPES[t], id=uid();
+  S[curFloor].rooms[id]={id,type:t,x:20,y:20,w:T.w,h:T.h,role:T.label,user:"",memo:"",color:t==="wall"?"#444444":"#ffffff"};
+  curRoom=id; save(curFloor); renderPlan(); renderPanel();
+});
+[["fRole","role"],["fUser","user"],["fMemo","memo"],["fColor","color"]].forEach(([el,k])=>{
+  $("#"+el).oninput = e=>{ const r=getR(curRoom); if(!r) return; r[k]=e.target.value; save(homeOf(curRoom)); renderPlan(); };
+});
+$("#fType").onchange = e=>{
+  const r=getR(curRoom); if(!r) return;
+  const old=(TYPES[r.type]||{}).label;
+  if(!r.role || r.role===old) r.role=TYPES[e.target.value].label;
+  r.type=e.target.value; if(r.type!=="elevator") delete r.shared;
+  if(r.type!=="restroom" && r.type!=="shower") r.gender="";
+  save(homeOf(curRoom)); renderPlan(); renderPanel();
+};
+$("#fGender").onchange = e=>{ const r=getR(curRoom); if(!r) return; r.gender=e.target.value; save(homeOf(curRoom)); renderPlan(); };
+$("#viewMode").onclick = ()=>{ bw=!bw; localStorage.setItem("bwView",bw?"1":"0"); renderPlan(); };
+$("#floorChecks").onchange = e=>{
+  const r=getR(curRoom); if(!r) return; r.shared=r.shared||{};
+  if(e.target.checked) r.shared[e.target.dataset.f]=true; else delete r.shared[e.target.dataset.f];
+  save(homeOf(curRoom)); renderPlan();
+};
+$("#allFloors").onclick = ()=>{
+  const r=getR(curRoom); if(!r) return; const home=homeOf(curRoom);
+  const others=sorted().filter(f=>f.id!==home); r.shared=r.shared||{};
+  const allOn=others.every(f=>r.shared[f.id]);
+  others.forEach(f=>{ if(allOn) delete r.shared[f.id]; else r.shared[f.id]=true; });
+  save(home); renderPlan(); renderPanel();
+};
+$("#fLayer").onchange = e=>{ const r=getR(curRoom); if(!r) return; r.back=e.target.value==="1"; save(homeOf(curRoom)); renderPlan(); };
+let fileMode="";
+function shrink(file,maxD,cb){
+  const rd=new FileReader();
+  rd.onload=()=>{ const im=new Image(); im.onload=()=>{
+    const k=Math.min(1,maxD/Math.max(im.width,im.height)), c=document.createElement("canvas");
+    c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    cb(c.toDataURL("image/webp",.85),c.width,c.height);
+  }; im.src=rd.result; };
+  rd.readAsDataURL(file);
+}
+$("#addImg").onclick=()=>{ fileMode="obj"; $("#file").click(); };
+$("#bgImg").onclick=()=>{ fileMode="bg"; $("#file").click(); };
+$("#bgDel").onclick=()=>{ delete S[curFloor].bg; save(curFloor); renderPlan(); };
+$("#file").onchange=e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  const mode=fileMode, fl=curFloor;
+  shrink(f,mode==="bg"?1200:800,(src,w,h)=>{
+    if(!S[fl]) return;
+    if(src.length>2500000){ alert("이미지가 너무 커요. 더 작은 이미지를 써주세요."); return; }
+    if(mode==="bg") S[fl].bg=src;
+    else { const id=uid(); let dw=Math.min(200,w), dh=Math.round(dw*h/w); if(dh>PH-20){ dh=PH-20; dw=Math.round(dh*w/h); }
+      S[fl].rooms[id]={id,type:"image",src,ar:w/h,x:20,y:20,w:dw,h:dh,role:"",user:"",memo:"",color:"transparent"}; curRoom=id; }
+    save(fl); if(fl===curFloor){ renderPlan(); renderPanel(); }
+  });
+};
+$("#delRoom").onclick = ()=>{ const id=curRoom, h=homeOf(id); if(!h) return; if(h!==curFloor && !confirm("이 엘리베이터는 "+S[h].name+"에 있는 원본이에요. 모든 층에서 삭제할까요?")) return; delete S[h].rooms[id]; curRoom=null; save(h); renderPlan(); renderPanel(); };
+addEventListener("keydown",e=>{
+  if(e.key==="Delete" && curRoom && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) $("#delRoom").click();
+});
+$("#fname").oninput = e=>{ S[curFloor].name=e.target.value; $("#title").textContent="🏢 "+e.target.value+" 평면도"; save(curFloor); };
+$("#plan").onpointerdown = e=>{ if(e.target.id==="plan"){ curRoom=null; renderPlan(); renderPanel(); } };
+
+$("#back").onclick = ()=>go(null);
+$("#delFloor").onclick = ()=>{
+  const f=S[curFloor];
+  if(!confirm(`"${f.name}" 층을 삭제할까요? 안의 방도 모두 사라져요.`)) return;
+  const id=curFloor; delete S[id]; curFloor=null;
+  if(ref) ref.child(id).remove(); else localStorage.setItem("building",JSON.stringify(S));
+  render();
+};
+function addFloor(up){
+  const all=Object.values(S), id=uid();
+  let order,name;
+  if(up){ order=Math.max(0,...all.map(f=>f.order))+1; name=order+"F"; }
+  else { order=Math.min(0,...all.map(f=>f.order))-1; name="B"+(-order); }
+  S[id]={id,name,order,rooms:{}}; save(id); render();
+}
+$("#addUp").onclick=()=>addFloor(true);
+$("#addDown").onclick=()=>addFloor(false);
+
+$("#exportBtn").onclick = ()=>{
+  const data = JSON.stringify({exportedAt:new Date().toISOString(),floors:sorted()},null,2);
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+  a.download="building.json"; a.click(); URL.revokeObjectURL(a.href);
+};
+
+init();
+</script>
+</body>
+</html>
