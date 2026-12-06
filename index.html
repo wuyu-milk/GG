@@ -188,7 +188,7 @@ function render(keepPanel){
   $("#back").classList.toggle("hidden",home);
   document.querySelector("main").classList.toggle("solo",home);
   $("#fview").classList.toggle("hidden",home);
-  if(home){ $("#title").textContent="🏢 우리 건물"; renderBuilding(); }
+  if(home){ $("#title").textContent="🏢 GG 건물"; renderBuilding(); }
   else { $("#title").textContent="🏢 "+S[curFloor].name+" 평면도"; renderPlan(); renderPanel(keepPanel); }
 }
 function renderBuilding(){
