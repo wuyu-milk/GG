@@ -111,7 +111,7 @@ main.solo #home{width:720px;max-width:100%}
         <label>사용자 이름</label><input id="fUser">
         <label>메모 (마우스 오버 시 표시)</label><textarea id="fMemo" rows="4"></textarea>
         <label>색상</label><input id="fColor" type="color" style="height:36px;padding:2px">
-        <div id="floorBox" style="display:flex;flex-direction:column;gap:6px"><label>이 엘리베이터가 서는 층</label><div id="floorChecks"></div>
+        <div id="floorBox" style="display:flex;flex-direction:column;gap:6px"><label id="fbLabel">이 엘리베이터가 서는 층</label><div id="floorChecks"></div>
         <button id="allFloors" type="button">모든 층 선택/해제</button><div id="homeNote" style="font-size:12px;color:var(--sub)"></div></div>
         <div id="layerBox" style="display:flex;flex-direction:column;gap:8px"><label>겹침 순서</label>
         <select id="fLayer"><option value="">방보다 앞</option><option value="1">방보다 뒤</option></select></div>
@@ -205,7 +205,7 @@ function homeOf(id){ for(const f of Object.values(S)){ if(f.rooms[id]) return f.
 function visibleRooms(fid){      // 이 층의 방 + 다른 층에서 이 층에도 서도록 지정된 엘리베이터
   const out=Object.values(S[fid].rooms);
   for(const g of Object.values(S)){ if(g.id===fid||g.bid!==S[fid].bid) continue;
-    for(const r of Object.values(g.rooms)){ if(r.type==="elevator" && r.shared && r.shared[fid]) out.push(r); } }
+    for(const r of Object.values(g.rooms)){ if((r.type==="elevator"||r.type==="stair") && r.shared && r.shared[fid]) out.push(r); } }
   return out;
 }
 const sorted = bid => Object.values(S).filter(f=>!bid||f.bid===bid).sort((a,b)=>b.order-a.order);
@@ -227,7 +227,7 @@ function renderBuilding(){
       const i=document.createElement("input"); i.value=bname({bid});
       i.style.cssText="width:100%;text-align:center;font-size:15px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--card)";
       h.replaceWith(i); i.focus(); i.select();
-      let fin=false; const done=ok=>{ if(fin) return; fin=true; const v=i.value.trim(); if(ok&&v){ N=N||{a:"본관",b:"기숙사"}; N[bid]=v; saveNames(); } render(true); };
+      let fin=false; const done=ok=>{ if(fin) return; fin=true; const v=i.value.trim(); if(ok&&v){ N=N||{a:"기숙사",b:"본관"}; N[bid]=v; saveNames(); } render(true); };
       i.onblur=()=>done(true); i.onkeydown=ev=>{ if(ev.key==="Enter") done(true); if(ev.key==="Escape") done(false); };
     };
     col.appendChild(h);
@@ -293,7 +293,8 @@ function renderPanel(keep){
   $("#typeBox").classList.toggle("hidden",wall||img); $("#layerBox").classList.toggle("hidden",!img);
   ["fRole","fUser","fColor"].forEach(id=>{ const e=$("#"+id); e.classList.toggle("hidden",img); e.previousElementSibling.classList.toggle("hidden",img); });
   $("#fLayer").value=r.back?"1":"";
-  const el=r.type==="elevator"; $("#floorBox").classList.toggle("hidden",!el);
+  const el=r.type==="elevator"||r.type==="stair"; $("#floorBox").classList.toggle("hidden",!el);
+  if(el) $("#fbLabel").textContent=r.type==="stair"?"이 계단이 이어지는 층":"이 엘리베이터가 서는 층";
   if(el){ const home=homeOf(r.id); r.shared=r.shared||{};
     $("#floorChecks").innerHTML=sorted(S[home].bid).filter(f=>f.id!==home).map(f=>`<label><input type="checkbox" data-f="${f.id}" ${r.shared[f.id]?"checked":""}> ${esc(f.name)}</label>`).join("");
     $("#homeNote").textContent="원본 층: "+S[home].name+" (어느 층에서 고쳐도 모든 층에 반영돼요)"; } $("#genderBox").classList.toggle("hidden",!rs);
@@ -333,7 +334,7 @@ $("#fType").onchange = e=>{
   const r=getR(curRoom); if(!r) return;
   const old=(TYPES[r.type]||{}).label;
   if(!r.role || r.role===old) r.role=TYPES[e.target.value].label;
-  r.type=e.target.value; if(r.type!=="elevator") delete r.shared;
+  r.type=e.target.value; if(r.type!=="elevator" && r.type!=="stair") delete r.shared;
   if(r.type!=="restroom" && r.type!=="shower") r.gender="";
   save(homeOf(curRoom)); renderPlan(); renderPanel();
 };
