@@ -48,6 +48,8 @@ main.solo #home{width:720px;max-width:100%}
 #planWrap{overflow:auto;max-width:100%;border:2px solid var(--ink);background:var(--card)}
 #plan{position:relative;width:800px;height:520px;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:20px 20px}
 .room{position:absolute;border:2px solid var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;cursor:move;user-select:none;touch-action:none;font-size:13px;line-height:1.3;color:#222}
+.rh{display:none}
+.room.sel .rh{display:block}
 .room.sel{outline:3px solid var(--acc);z-index:5}
 .room b{display:block}
 .room span{font-size:12px;opacity:.8}
@@ -227,7 +229,7 @@ function renderBuilding(){
       const i=document.createElement("input"); i.value=bname({bid});
       i.style.cssText="width:100%;text-align:center;font-size:15px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--card)";
       h.replaceWith(i); i.focus(); i.select();
-      let fin=false; const done=ok=>{ if(fin) return; fin=true; const v=i.value.trim(); if(ok&&v){ N=N||{a:"기숙사",b:"본관"}; N[bid]=v; saveNames(); } render(true); };
+      let fin=false; const done=ok=>{ if(fin) return; fin=true; const v=i.value.trim(); if(ok&&v){ N=N||{a:"A동",b:"B동"}; N[bid]=v; saveNames(); } render(true); };
       i.onblur=()=>done(true); i.onkeydown=ev=>{ if(ev.key==="Enter") done(true); if(ev.key==="Escape") done(false); };
     };
     col.appendChild(h);
@@ -247,7 +249,7 @@ function renderBuilding(){
         d.className="floor empty"; d.innerHTML=`<span>${nm}</span><small>＋ 추가</small>`;
         d.onclick=()=>{ const id=uid(); S[id]={id,name:nm,order:o,bid,rooms:{}}; save(id); render(); };
       } else {
-        const n=Object.keys(f.rooms).length;
+        const n=Object.values(f.rooms).filter(r=>!["wall","elevator","stair","image"].includes(r.type)).length;
         d.className="floor"+(f.order<0?" under":"")+(f.id===curFloor?" active":"");
         d.innerHTML=`<span>${esc(f.name)}</span><span><small>${n}개 공간</small> <button class="fx" title="이 층 삭제">✕</button></span>`;
         d.querySelector(".fx").onclick=ev=>{ ev.stopPropagation(); removeFloor(f.id,ev.currentTarget,"삭제?"); };
